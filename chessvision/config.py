@@ -6,11 +6,21 @@ import json
 import logging
 import os
 import shutil
+import sys
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
+from . import secret_store
+
 log = logging.getLogger(__name__)
+
+
+def app_root() -> Path:
+    """Папка программы: рядом с .exe в установленной версии, корень проекта — при запуске из исходников."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
 
 
 def app_data_dir() -> Path:
@@ -54,7 +64,7 @@ class LLMSettings:
     provider: str = "none"  # none | ollama | openai | anthropic
     model: str = ""
     base_url: str = ""
-    api_key: str = ""
+    api_key: str = field(default="", repr=False)  # только в памяти: хранится в Credential Manager, не в файле
     timeout: float = 120.0
     language: str = "ru"
 
@@ -71,7 +81,9 @@ class Settings:
 
     # ---- сериализация -------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        del data["llm"]["api_key"]
+        return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Settings":
@@ -97,10 +109,38 @@ class Settings:
         path = path or settings_path()
         if path.exists():
             try:
-                return cls.from_dict(json.loads(path.read_text(encoding="utf-8")))
-            except (OSError, ValueError, TypeError) as exc:
+                s = cls.from_dict(json.loads(path.read_text(encoding="utf-8")))
+            except (OSError, ValueError, TypeError, AttributeError) as exc:
                 log.warning("Не удалось прочитать настройки %s: %s — используются значения по умолчанию", path, exc)
+                s = cls()
+            if s.llm.api_key:
+                s._move_key_out_of_file(path)
+            else:
+                s.llm.api_key = secret_store.api_key(s.llm.provider)
+            return s
         return cls()
+
+    def _move_key_out_of_file(self, path: Path) -> None:
+        """Прежние версии хранили ключ в settings.json открытым текстом."""
+        key = self.llm.api_key
+        provider = self.llm.provider
+        if provider not in secret_store.ENV_VARS:
+            provider = "anthropic" if key.startswith("sk-ant-") else "openai"
+        store = secret_store.default_store()
+        if not secret_store.persistent(store):
+            store.set(provider, key)
+            log.warning("API-ключ лежит в %s открытым текстом: на этой системе защищённого хранилища нет", path)
+            return
+        try:
+            store.set(provider, key)
+            if store.get(provider) != key:
+                raise secret_store.SecretStoreError("записанный ключ не читается")
+            self.save(path)
+        except (OSError, secret_store.SecretStoreError) as exc:
+            log.warning("Не удалось перенести API-ключ из %s в диспетчер учётных данных: %s", path, exc)
+            return
+        self.llm.api_key = key if provider == self.llm.provider else ""
+        log.info("API-ключ (%s) перенесён из файла настроек в диспетчер учётных данных Windows", provider)
 
     def save(self, path: Path | None = None) -> None:
         path = path or settings_path()
@@ -125,8 +165,7 @@ def find_stockfish(configured: str = "") -> str | None:
         found = shutil.which(name)
         if found:
             candidates.append(Path(found))
-    project_root = Path(__file__).resolve().parent.parent
-    for folder in (project_root / "engines", project_root / "stockfish", app_data_dir() / "engines"):
+    for folder in (app_root() / "engines", app_root() / "stockfish", app_data_dir() / "engines"):
         if folder.is_dir():
             candidates.extend(sorted(folder.glob("**/stockfish*.exe")))
             candidates.extend(sorted(folder.glob("**/stockfish")))

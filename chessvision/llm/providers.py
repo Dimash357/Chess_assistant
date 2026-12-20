@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import urllib.error
 import urllib.request
 from typing import Protocol
@@ -89,6 +90,8 @@ class OpenAICompatibleProvider:
         self.base = (s.base_url or DEFAULT_URLS["openai"]).rstrip("/")
         self.model = s.model or DEFAULT_MODELS["openai"]
         self.api_key = s.api_key
+        if not self.api_key and self.base == DEFAULT_URLS["openai"]:  # чужому серверу ключ OpenAI не отправляем
+            self.api_key = os.environ.get("OPENAI_API_KEY", "")
         self.timeout = s.timeout
 
     def complete(self, system: str, user: str) -> str:

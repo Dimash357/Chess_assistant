@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .. import secret_store
 from ..analysis.classify import PHASE_RU, QUALITY_COLOR, QUALITY_RU, QUALITY_SYMBOL, Quality
 from ..analysis.review import GameReview
 from ..analysis.tactics import KIND_RU
@@ -425,15 +426,21 @@ class SettingsPage(QWidget):
         self.model.setPlaceholderText("по умолчанию: llama3.1 / gpt-4o-mini / claude-opus-5-5")
         self.base_url = QLineEdit(s.llm.base_url)
         self.base_url.setPlaceholderText("http://localhost:11434 или http://localhost:1234/v1")
-        self.api_key = QLineEdit(s.llm.api_key)
+        self.api_key = QLineEdit()
         self.api_key.setEchoMode(QLineEdit.EchoMode.Password)
-        self.api_key.setPlaceholderText("необязательно (можно через переменные окружения)")
+        self.key_delete = QPushButton("Удалить ключ")
+        self.key_delete.clicked.connect(self._delete_key)
+        key_row = QHBoxLayout()
+        key_row.addWidget(self.api_key, 1)
+        key_row.addWidget(self.key_delete)
+        self.provider.currentIndexChanged.connect(self._show_key_state)
+        self._show_key_state()
         gl = QGroupBox("AI-тренер (LLM)")
         fl = QFormLayout(gl)
         fl.addRow("Провайдер:", self.provider)
         fl.addRow("Модель:", self.model)
         fl.addRow("Адрес сервера:", self.base_url)
-        fl.addRow("API-ключ:", self.api_key)
+        fl.addRow("API-ключ:", key_row)
         hint = QLabel("LLM получает только проверенные Stockfish факты; ходы, которых нет в анализе, вырезаются из ответа.")
         hint.setObjectName("Dim")
         hint.setWordWrap(True)
@@ -474,8 +481,46 @@ class SettingsPage(QWidget):
         self.ctrl.reset_calibration()
         self.saved.setText("Выученные наборы фигур удалены, встроенные остались")
 
+    def _show_key_state(self) -> None:
+        """Сам ключ не показывается: видно только, сохранён ли он для выбранного провайдера."""
+        provider = self.provider.currentData()
+        needs_key = provider in secret_store.ENV_VARS
+        stored = bool(secret_store.api_key(provider))
+        self.api_key.clear()
+        self.api_key.setEnabled(needs_key)
+        self.key_delete.setEnabled(stored)
+        if not needs_key:
+            text = "не нужен"
+        elif stored:
+            where = "в Windows" if secret_store.persistent(secret_store.default_store()) else "до выхода из программы"
+            text = f"сохранён {where}; введите новый, чтобы заменить"
+        else:
+            text = f"не задан (можно через {secret_store.ENV_VARS[provider]})"
+        self.api_key.setPlaceholderText(text)
+
+    def _delete_key(self) -> None:
+        provider = self.provider.currentData()
+        try:
+            secret_store.default_store().delete(provider)
+        except secret_store.SecretStoreError as exc:
+            self.saved.setText(f"Ключ не удалён: {exc}")
+            return
+        s = self.ctrl.settings
+        if s.llm.provider == provider:
+            s.llm.api_key = ""
+            self.ctrl.apply_settings(s)
+        self._show_key_state()
+        self.saved.setText("Ключ удалён из диспетчера учётных данных Windows")
+
     def save(self) -> None:
         s: Settings = self.ctrl.settings
+        provider, new_key = self.provider.currentData(), self.api_key.text().strip()
+        if new_key:
+            try:
+                secret_store.default_store().set(provider, new_key)
+            except secret_store.SecretStoreError as exc:
+                self.saved.setText(f"Ключ не сохранён: {exc}")
+                return
         e = s.engine
         e.path = self.engine_path.text().strip()
         e.threads, e.hash_mb, e.multipv = self.threads.value(), self.hash.value(), self.multipv.value()
@@ -487,8 +532,9 @@ class SettingsPage(QWidget):
         s.show_arrows = self.arrows.isChecked()
         s.auto_review = self.auto_review.isChecked()
         s.player_name = self.player.text().strip() or "Я"
-        s.llm.provider = self.provider.currentData()
-        s.llm.model, s.llm.base_url, s.llm.api_key = self.model.text().strip(), self.base_url.text().strip(), self.api_key.text().strip()
+        s.llm.provider, s.llm.api_key = provider, secret_store.api_key(provider)
+        s.llm.model, s.llm.base_url = self.model.text().strip(), self.base_url.text().strip()
+        self._show_key_state()
         if e.path and not find_stockfish(e.path):
             self.saved.setText("Файл движка не найден")
             return
