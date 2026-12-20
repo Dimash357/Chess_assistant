@@ -9,15 +9,20 @@ from collections.abc import Callable
 from typing import Protocol
 
 import chess
+import chess.engine
 import numpy as np
 from PySide6.QtCore import QObject, QThread, Signal
 
-from ..analysis.review import GameReviewer, ReviewCancelled
+from ..analysis.review import GameReview, GameReviewer, ReviewCancelled
 from ..config import EngineSettings, LLMSettings
-from ..engine.service import EngineService
+from ..engine.service import EngineService, analyse_sync, open_engine
 from ..engine.types import PositionAnalysis
 from ..llm.coach import Coach
 from ..llm.providers import LLMError, make_provider
+from ..storage.db import Database
+from ..training.openings import default_book
+from ..training.puzzles import PuzzleBuilder
+from ..training.store import TrainingStore
 from ..vision.recognizer import BoardRecognizer
 
 log = logging.getLogger(__name__)
@@ -180,3 +185,65 @@ class ReviewWorker(QThread):
         except Exception as exc:  # noqa: BLE001
             log.exception("Ошибка разбора партии")
             self.failed.emit(f"Ошибка разбора: {exc}")
+
+
+class PuzzleWorker(QThread):
+    """Собирает задачи из разобранных партий. Прерванная партия остаётся в очереди на потом."""
+
+    progress = Signal(str)
+    added = Signal(int)  # новых задач из очередной партии
+    failed = Signal(str)
+
+    def __init__(self, settings: EngineSettings, engine_path: str, db: Database, store: TrainingStore, game_ids: list[int]) -> None:
+        super().__init__()
+        self.builder = PuzzleBuilder(engine_path, threads=max(1, settings.threads // 2), hash_mb=min(settings.hash_mb, 128))
+        self.db, self.store, self.game_ids = db, store, game_ids
+
+    def cancel(self) -> None:
+        self.builder.cancelled.set()
+
+    def run(self) -> None:
+        try:
+            for i, gid in enumerate(self.game_ids, 1):
+                row = self.db.get_game(gid)
+                if row is None or not row.reviewed:
+                    continue
+                self.progress.emit(f"Собираю задачи: партия {i} из {len(self.game_ids)}…")
+                review = GameReview.from_dict(row.review() or {})
+                puzzles = self.builder.build(review, row.user_color == "white", gid, default_book())
+                if puzzles is None:
+                    return
+                self.added.emit(self.store.add_puzzles(gid, puzzles))
+        except Exception as exc:  # noqa: BLE001
+            log.exception("Ошибка сборки задач")
+            self.failed.emit(f"Не удалось собрать задачи: {exc}")
+
+
+class JudgeWorker(QThread):
+    """Оценка одного хода не из базы дебютов: сколько шансов он теряет."""
+
+    judged = Signal(str, str, float, str)  # fen, uci, потеря шансов, лучший ход
+
+    def __init__(self, engine_path: str, board: chess.Board, move: chess.Move) -> None:
+        super().__init__()
+        self.engine_path, self.board, self.move = engine_path, board.copy(), move
+
+    def run(self) -> None:
+        limit = chess.engine.Limit(time=0.5, depth=18)
+        try:
+            engine = open_engine(self.engine_path)
+            try:
+                before = analyse_sync(engine, self.board, limit)
+                after_board = self.board.copy()
+                after_board.push(self.move)
+                after = analyse_sync(engine, after_board, limit)
+            finally:
+                engine.quit()
+        except Exception:  # noqa: BLE001 — оценка лишь дополняет ответ тренажёра
+            log.exception("Ошибка оценки хода")
+            return
+        color = self.board.turn
+        a, b = before.white_win_percent(), after.white_win_percent()
+        loss = max(0.0, a - b if color == chess.WHITE else b - a)
+        best = self.board.san(before.best.pv[0]) if before.best and before.best.pv else ""
+        self.judged.emit(self.board.fen(), self.move.uci(), loss, best)

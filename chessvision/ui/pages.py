@@ -118,11 +118,26 @@ class ReviewPage(QWidget):
             return
         with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read()
-        gid = self.ctrl.import_pgn_game(text)
+        gid = self.ctrl.import_pgn_game(text, self._ask_color(text))
         if gid is None:
             QMessageBox.warning(self, "PGN", "Не удалось прочитать партию из файла")
             return
         self.ctrl.review_game(gid)
+
+    def _ask_color(self, text: str) -> str | None:
+        """Чьи ошибки разбирать. Если имени игрока в PGN нет, спрашивает: иначе задачи соберутся из ошибок соперника."""
+        parsed = self.ctrl.load_pgn(text)
+        if parsed is None:
+            return None
+        white, black = parsed[2].get("White", "?"), parsed[2].get("Black", "?")
+        if self.ctrl.settings.player_name in (white, black):
+            return None
+        box = QMessageBox(QMessageBox.Icon.Question, "PGN", f"{white} — {black}\n\nЗа кого вы играли?", parent=self)
+        b_white = box.addButton("Белыми", QMessageBox.ButtonRole.AcceptRole)
+        b_black = box.addButton("Чёрными", QMessageBox.ButtonRole.AcceptRole)
+        box.setDefaultButton(b_white)
+        box.exec()
+        return "black" if box.clickedButton() is b_black else "white"
 
     def on_started(self, game_id: int) -> None:
         self.game_id = game_id

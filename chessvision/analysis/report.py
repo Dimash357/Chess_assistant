@@ -11,6 +11,7 @@ from typing import Any
 
 import chess
 
+from ..training.openings import default_book
 from .classify import PHASE_RU, QUALITY_RU, QUALITY_SYMBOL, Quality
 from .features import plan_hints
 from .review import GameReview, MoveReview
@@ -187,6 +188,14 @@ def render_markdown(review: GameReview, color: chess.Color, headers: dict[str, s
     lines.append("")
     lines.append(f"**Результат:** {review.result} · **Вы играли за {me}** · анализ Stockfish ({review.depth_info})")
     lines.append("")
+    info = default_book().classify([m.uci for m in review.moves], review.start_fen)
+    if info.opening:
+        text = f"**Дебют:** {info.title}"
+        if info.gambit and info.gambit.name != info.opening.name:
+            text += f" · гамбит: {info.gambit.ru}"
+        if info.left_book is not None:
+            text += f" · первый ход не из базы дебютов — {review.moves[info.left_book].label}"
+        lines += [text, ""]
     lines.append("## Итоги")
     lines.append(f"- Точность: **{side.accuracy:.1f}%** (соперник: {opp.accuracy:.1f}%)")
     lines.append(f"- Средняя потеря (ACPL): **{side.acpl:.0f}** сантипешек")

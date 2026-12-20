@@ -26,6 +26,13 @@
 Наборы Lichess под лицензиями с запретом коммерческого использования (CC BY-NC-SA: staunty, maestro,
 california, tatiana и другие) и с неясной лицензией сюда намеренно не включены.
 
+## База дебютов
+
+`chessvision/training/data/openings.tsv.gz` — названия и ходы 3865 дебютных линий из
+[lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), коммит
+`48a8c0e733facfdc9a3723fe882e51ec28014074`, лицензия CC0-1.0. Собирается `tools/build_openings.py`.
+Русские названия добавлены в этом проекте (`chessvision/training/openings.py`).
+
 ## Производные файлы
 
 | Файл | Из чего получен | Как собрать |

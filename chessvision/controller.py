@@ -15,12 +15,14 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from .analysis.brilliant import evaluate_brilliancy
 from .analysis.review import GameReview
 from .analysis.tactics import KIND_RU, detect_motifs
-from .config import Settings, app_data_dir, find_stockfish
+from .config import Settings, app_data_dir, app_root, find_stockfish
 from .core.tracker import GameTracker, TrackEvent
 from .demo import DemoSource
 from .engine.types import PositionAnalysis
 from .storage.db import Database
-from .ui.workers import CaptureWorker, EngineBridge, ReviewWorker
+from .training.openings import OpeningInfo, default_book
+from .training.store import TrainingStore
+from .ui.workers import CaptureWorker, EngineBridge, JudgeWorker, PuzzleWorker, ReviewWorker
 from .vision.capture import ScreenCapture
 from .vision.recognizer import BoardRecognizer, RecognitionResult
 
@@ -54,14 +56,22 @@ class AppController(QObject):
     orientation_changed = Signal(bool)  # white_bottom
     mode_changed = Signal(str)
     calibration_done = Signal(str)
+    puzzles_changed = Signal(int)  # добавлено задач
+    puzzle_progress = Signal(str)
+    move_judged = Signal(str, str, float, str)  # fen, uci, потеря шансов, лучший ход
     _infos_ready = Signal()
 
     def __init__(self, settings: Settings, data_dir: Path | None = None) -> None:
         super().__init__()
+        self._shut_down = False
         self.settings = settings
         self.data_dir = data_dir or app_data_dir()
         self.db = Database(self.data_dir / "games.sqlite")
-        onnx = Path(__file__).resolve().parent.parent / "models" / "pieces.onnx"
+        self.training = TrainingStore(self.db)
+        self.puzzle_worker: PuzzleWorker | None = None
+        self._puzzle_queue: list[int] = []
+        self._judges: set[JudgeWorker] = set()
+        onnx = app_root() / "models" / "pieces.onnx"
         self.recognizer = BoardRecognizer(self.data_dir / "piece_sets", onnx, settings.capture.stable_frames)
         self.tracker = GameTracker()
         self.engine_path = find_stockfish(settings.engine.path)
@@ -83,6 +93,7 @@ class AppController(QObject):
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tactics")
         self._infos_ready.connect(self._refresh_infos)
         self.calibration_done.connect(self.status.emit)
+        self._executor.submit(default_book)  # база дебютов читается около секунды — заранее и в фоне
         if self.engine_path:
             self.settings.engine.path = self.engine_path
             self._start_engine()
@@ -480,6 +491,7 @@ class AppController(QObject):
         if self.review_worker is not None and self.review_worker.isRunning():
             self.review_worker.cancel()
             self.review_worker.wait(5000)
+        self._stop_puzzles()  # разбор важнее: сборка задач продолжится после него
         moves = [chess.Move.from_uci(u) for u in row.moves_uci]
         color = chess.WHITE if row.user_color == "white" else chess.BLACK
         worker = ReviewWorker(
@@ -489,6 +501,7 @@ class AppController(QObject):
         worker.progress.connect(self.review_progress.emit)
         worker.finished_ok.connect(lambda rv, md, note, gid=game_id: self._on_review_done(gid, rv, md, note))
         worker.failed.connect(self.review_failed.emit)
+        worker.finished.connect(self._next_puzzles)
         self.review_worker = worker
         worker.start()
         self.review_started.emit(game_id)
@@ -497,9 +510,73 @@ class AppController(QObject):
         row = self.db.get_game(game_id)
         if row is not None:
             self.db.save_review(game_id, review.to_dict(), row.user_color, md)
+            self.build_puzzles([game_id])
         self.review_ready.emit(game_id, review, md, note)
 
-    def import_pgn_game(self, text: str) -> int | None:
+    # ------------------------------------------------------------------ тренажёр
+    @property
+    def building_puzzles(self) -> bool:
+        return self.puzzle_worker is not None and self.puzzle_worker.isRunning()
+
+    def build_missing_puzzles(self) -> None:
+        self.build_puzzles(self.training.unscanned_games())
+
+    def build_puzzles(self, game_ids: list[int]) -> None:
+        self._puzzle_queue += [g for g in game_ids if g not in self._puzzle_queue]
+        self._next_puzzles()
+
+    def _next_puzzles(self) -> None:
+        reviewing = self.review_worker is not None and self.review_worker.isRunning()
+        if not self._puzzle_queue or not self.engine_path or reviewing or self.building_puzzles or self._shut_down:
+            return
+        ids, self._puzzle_queue = self._puzzle_queue, []
+        worker = PuzzleWorker(self.settings.engine, self.engine_path, self.db, self.training, ids)
+        worker.progress.connect(self.puzzle_progress.emit)
+        worker.added.connect(self._on_puzzles_added)
+        worker.failed.connect(self.status.emit)
+        worker.finished.connect(self._on_puzzles_finished)
+        self.puzzle_worker = worker
+        worker.start()
+
+    def _on_puzzles_finished(self) -> None:
+        if self._shut_down:  # сигнал потока может дойти уже после закрытия базы
+            return
+        self.puzzles_changed.emit(0)
+        self._next_puzzles()
+
+    def _on_puzzles_added(self, n: int) -> None:
+        if self._shut_down:
+            return
+        if n:
+            self.status.emit(f"Новых задач в тренажёре: {n}")
+        self.puzzles_changed.emit(n)
+
+    def _stop_puzzles(self) -> None:
+        worker = self.puzzle_worker
+        if worker is None or not worker.isRunning():
+            return
+        worker.cancel()
+        worker.wait(10000)
+        done = set(worker.game_ids) - set(self.training.unscanned_games())
+        self._puzzle_queue = [g for g in worker.game_ids if g not in done] + self._puzzle_queue
+
+    def judge_move(self, board: chess.Board, move: chess.Move) -> None:
+        if not self.engine_path:
+            return
+        worker = JudgeWorker(self.engine_path, board, move)
+        worker.judged.connect(self.move_judged.emit)
+        worker.finished.connect(lambda: self._judges.discard(worker))
+        self._judges.add(worker)
+        worker.start()
+
+    def opening_info(self) -> OpeningInfo | None:
+        """Дебют текущей партии; None — база ещё загружается или партия записана не с начала."""
+        if not default_book.cache_info().currsize or not self.tracker.segments:
+            return None
+        seg = self.tracker.segments[-1]
+        return default_book().classify(seg.moves, seg.start_fen)
+
+    def import_pgn_game(self, text: str, user_color: str | None = None) -> int | None:
         parsed = self.load_pgn(text)
         if parsed is None:
             return None
@@ -507,7 +584,7 @@ class AppController(QObject):
         if not moves:
             return None
         me = self.settings.player_name
-        color = "black" if headers.get("Black") == me else "white"
+        color = user_color or ("black" if headers.get("Black") == me else "white")
         gid = self.db.add_game(
             start_fen=start, moves_uci=[m.uci() for m in moves], pgn=text.strip(), result=headers.get("Result", "*"),
             mode="import", white=headers.get("White", "?"), black=headers.get("Black", "?"), user_color=color,
@@ -517,7 +594,7 @@ class AppController(QObject):
 
     # ------------------------------------------------------------------ завершение работы
     def shutdown(self) -> None:
-        if getattr(self, "_shut_down", False):
+        if self._shut_down:
             return
         self._shut_down = True
         self.stop_capture()
@@ -526,6 +603,9 @@ class AppController(QObject):
             self.review_worker.wait(5000)
         if self.engine is not None:
             self.engine.stop()
+        self._stop_puzzles()
+        for judge in list(self._judges):
+            judge.wait(5000)
         self._executor.shutdown(wait=False, cancel_futures=True)
         try:
             self.settings.save()

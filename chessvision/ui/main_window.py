@@ -23,6 +23,7 @@ from ..controller import AppController
 from . import theme
 from .live_page import LivePage
 from .pages import HistoryPage, ReviewPage, SettingsPage, StatsPage
+from .trainer_page import TrainerPage
 
 
 class MainWindow(QMainWindow):
@@ -36,6 +37,7 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.live = LivePage(ctrl)
         self.review = ReviewPage(ctrl)
+        self.trainer = TrainerPage(ctrl)
         self.history = HistoryPage(ctrl, self.open_game)
         self.stats = StatsPage(ctrl)
         self.settings_page = SettingsPage(ctrl)
@@ -46,7 +48,14 @@ class MainWindow(QMainWindow):
         nav.addWidget(logo)
         self.nav_group = QButtonGroup(self)
         for i, (name, page) in enumerate(
-            (("Анализ", self.live), ("Разбор партии", self.review), ("История", self.history), ("Статистика", self.stats), ("Настройки", self.settings_page))
+            (
+                ("Анализ", self.live),
+                ("Разбор партии", self.review),
+                ("Тренажёр", self.trainer),
+                ("История", self.history),
+                ("Статистика", self.stats),
+                ("Настройки", self.settings_page),
+            )
         ):
             self.stack.addWidget(page)
             b = QPushButton(name)

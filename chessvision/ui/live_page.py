@@ -152,6 +152,10 @@ class LivePage(QWidget):
         self.btn_end.setObjectName("Primary")
         for i, w in enumerate((self.btn_copy, self.btn_save_pgn, self.btn_new, self.btn_end)):
             mv_btns.addWidget(w, i // 2, i % 2)
+        self.opening_label = QLabel("")
+        self.opening_label.setWordWrap(True)
+        self.opening_label.hide()
+        moves_lay.addWidget(self.opening_label)
         moves_lay.addWidget(self.moves_view, 1)
         moves_lay.addLayout(mv_btns)
 
@@ -299,6 +303,11 @@ class LivePage(QWidget):
         self.board.set_board(board)
         self.board.set_arrows([])
         self.moves_view.setPlainText(self._moves_text())
+        opening = self.ctrl.opening_info()
+        self.opening_label.setVisible(bool(opening and opening.opening))
+        if opening and opening.opening:
+            gambit = f" · {opening.gambit.ru}" if opening.gambit and opening.gambit.name != opening.opening.name else ""
+            self.opening_label.setText(f"<b>{opening.title}</b>{gambit}")
         turn = "белых" if board.turn == chess.WHITE else "чёрных"
         self.btn_turn.setText(f"Ход {turn}")
         self.btn_back.setVisible(self.ctrl.exploration is not None)

@@ -201,6 +201,7 @@ class BarChart(QWidget):
         super().__init__(parent)
         self.items: list[tuple[str, float]] = []
         self.max_value = 100.0
+        self.label_width = 130
         self.suffix = "%"
         self.setMinimumHeight(120)
 
@@ -218,7 +219,7 @@ class BarChart(QWidget):
             p.setPen(QColor(theme.TEXT_DIM))
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Нет данных")
             return
-        label_w, value_w = 130, 60
+        label_w, value_w = self.label_width, 60
         bar_w = max(10, self.width() - label_w - value_w - 10)
         p.setFont(QFont("Segoe UI", 9))
         for i, (label, v) in enumerate(self.items):
