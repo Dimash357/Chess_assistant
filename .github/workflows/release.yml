@@ -1,0 +1,45 @@
+name: Релиз
+
+# Тег вида v1.2.3 → сборка установщика и выпуск с файлами. Описание берётся из docs/releases/<тег>.md
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Установщик Windows
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Тег совпадает с версией программы
+        run: |
+          $version = python -c "import chessvision; print(chessvision.__version__)"
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Тег $env:GITHUB_REF_NAME, а версия программы $version" }
+          if (-not (Test-Path "docs/releases/$env:GITHUB_REF_NAME.md")) { throw "Нет описания релиза" }
+      - name: Сборка, самопроверка и установщик
+        shell: powershell
+        run: packaging\build.ps1
+      - name: Установка и самопроверка установленной программы
+        shell: powershell
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "Проверка установки"
+          $setup = (Get-ChildItem dist\*-setup.exe).FullName
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/DIR=`"$dir`"" -Wait -PassThru
+          if ($p.ExitCode) { throw "Установщик вернул код $($p.ExitCode)" }
+          $p = Start-Process "$dir\ChessVisionAI.exe" -ArgumentList "--self-test", "`"$env:RUNNER_TEMP\report.json`"" -Wait -PassThru
+          if ($p.ExitCode) { Get-Content "$env:RUNNER_TEMP\report.json" -Encoding UTF8; throw "Самопроверка не прошла" }
+      - name: Выпуск
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = Get-ChildItem dist/*-setup.exe, dist/*-setup.exe.sha256 | ForEach-Object FullName
+          gh release create $env:GITHUB_REF_NAME $files --verify-tag --title "ChessVision AI $env:GITHUB_REF_NAME" --notes-file "docs/releases/$env:GITHUB_REF_NAME.md"
