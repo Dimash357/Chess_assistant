@@ -205,3 +205,16 @@ def test_opening_name_on_live_page(qtbot, make_window):
         ctrl.user_move(b.parse_san(s))
         b.push_san(s)
     assert win.live.opening_label.isVisible() and "королевский гамбит" in win.live.opening_label.text().lower()
+
+
+def test_lichess_pgn_with_clocks_and_evals(make_window):
+    ctrl, _ = make_window()
+    ctrl.settings.player_name = "Vasya"
+    gid = ctrl.import_pgn_game(
+        '[Event "casual blitz game"]\n[Site "https://lichess.org/abcdefgh"]\n[White "lichess AI level 1"]\n[Black "Vasya"]\n'
+        '[Result "0-1"]\n[Variant "Standard"]\n[ECO "A00"]\n\n'
+        "1. f3 { [%eval -0.38] [%clk 0:05:00] } 1... e5 { [%eval -0.3] [%clk 0:05:00] } 2. g4?? { (-0.30 → Mate in 1) Blunder. "
+        "Nc3 was best. } { [%eval #-1] [%clk 0:04:58] } (2. Nc3 Nf6) 2... Qh4# { [%clk 0:04:59] } { Black wins by checkmate. } 0-1\n"
+    )
+    game = ctrl.db.get_game(gid)
+    assert game.moves_uci == ["f2f3", "e7e5", "g2g4", "d8h4"] and game.user_color == "black" and game.result == "0-1"

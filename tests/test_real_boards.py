@@ -9,7 +9,9 @@ import numpy as np
 import pytest
 from boards import COLORS, ITALIAN, SETS, SICILIAN, played, screen
 
+from chessvision.core.position import placement_to_board_fen
 from chessvision.core.tracker import GameTracker, TrackEvent
+from chessvision.vision.detector import BoardLocation, verify_location
 from chessvision.vision.recognizer import BoardRecognizer
 
 DATA = Path(__file__).parent / "data" / "lichess"
@@ -201,3 +203,27 @@ def test_grid_is_found_to_the_pixel(t):
     x, y = (380, 64) if t["file"].endswith("_page.png") else (36, 36)
     loc = detect_board(load(t["file"]))
     assert abs(loc.x - x) <= 1 and abs(loc.y - y) <= 1 and abs(loc.w - 696) <= 1 and abs(loc.h - 696) <= 1
+
+
+def test_promotion_dialog_does_not_shift_the_board():
+    """Окно превращения на Lichess затемняет доску: раньше сетка съезжала на вертикаль, и записывались чужие ходы."""
+    frames = [cv2.imread(str(DATA / f"promotion_{n}.png")) for n in ("1_before", "2_dialog", "3_after")]
+    rec = BoardRecognizer(stable_frames=1)
+    before = rec.process(frames[0])
+    assert before.location.rect == (166, 64, 608, 608) and before.set_name == "cburnett"
+    for _ in range(3):
+        dialog = rec.process(frames[1])
+        assert not dialog.plausible and (dialog.location is None or dialog.location.rect == before.location.rect)
+        rec._last_detect = 0.0  # не ждать полсекунды до нового поиска
+        rec._frame_hash = None
+    after = rec.process(frames[2])
+    assert after.location.rect == before.location.rect and after.orientation_source == before.orientation_source
+    assert placement_to_board_fen(after.placement) == "r1bqkb1Q/ppp1p2p/2n2n2/3p4/8/8/PPPP1PPP/RNBQKBNR"
+
+
+def test_grid_shifted_by_a_cell_is_not_a_board():
+    frame = cv2.imread(str(DATA / "promotion_3_after.png"))
+    good = BoardLocation(166, 64, 608, 608, 0.0)
+    assert verify_location(frame, good) > 2.5
+    for dx, dy in ((-76, 0), (76, 0), (0, 76), (-76, 76)):
+        assert verify_location(frame, BoardLocation(166 + dx, 64 + dy, 608, 608, 0.0)) == 0.0

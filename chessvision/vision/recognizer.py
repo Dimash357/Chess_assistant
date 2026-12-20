@@ -295,7 +295,11 @@ class BoardRecognizer:
                 return None
         self._last_detect = now
         loc = detect_board(frame)
-        if loc is not None and (self.location is None or loc.rect != self.location.rect):
+        if loc is None:
+            # доску на миг закрыло окно (например, выбор фигуры при превращении): место помним,
+            # чтобы продолжить с того же кадра, когда окно исчезнет
+            return None
+        if self.location is None or loc.rect != self.location.rect:
             log.info("Доска найдена: x=%d y=%d %dx%d (score %.2f)", loc.x, loc.y, loc.w, loc.h, loc.score)
             self.stabilizer.reset()
             self.orientation_source = ""

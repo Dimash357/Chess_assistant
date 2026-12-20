@@ -58,6 +58,18 @@ def cell_corner_colors(board: np.ndarray, inset: float = 0.08, patch: float = 0.
     return out
 
 
+def _edges_alternate(cell: np.ndarray, odd: np.ndarray, ma: np.ndarray, mb: np.ndarray) -> bool:
+    """Чередуются ли цвета в крайних рядах и вертикалях.
+
+    Сетка, съехавшая на целую клетку, захватывает полосу одноцветной страницы, а остальные
+    7 вертикалей из 8 у неё по-прежнему шахматные — общая оценка такую ошибку не замечает.
+    """
+    axis = mb - ma
+    t = (cell - ma) @ axis / float(axis @ axis)  # 0 — цвет чётных клеток, 1 — нечётных
+    lines = ((t[0], odd[0]), (t[7], odd[7]), (t[:, 0], odd[:, 0]), (t[:, 7], odd[:, 7]))
+    return all(np.median(v[o]) - np.median(v[~o]) > 0.3 for v, o in lines)
+
+
 def checkerboard_score(board: np.ndarray) -> float:
     """0..∞: насколько изображение похоже на шахматную доску (≥ 2.5 — уверенно)."""
     if board.shape[0] < 32 or board.shape[1] < 32:
@@ -69,6 +81,8 @@ def checkerboard_score(board: np.ndarray) -> float:
     ma, mb = np.median(a, axis=0), np.median(b, axis=0)
     sep = float(np.linalg.norm(ma - mb))
     if sep < 12:
+        return 0.0
+    if not _edges_alternate(cell, parity, ma, mb):
         return 0.0
     da = np.linalg.norm(a - ma, axis=1)
     db = np.linalg.norm(b - mb, axis=1)
