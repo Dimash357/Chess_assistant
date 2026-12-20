@@ -218,3 +218,21 @@ def test_lichess_pgn_with_clocks_and_evals(make_window):
     )
     game = ctrl.db.get_game(gid)
     assert game.moves_uci == ["f2f3", "e7e5", "g2g4", "d8h4"] and game.user_color == "black" and game.result == "0-1"
+
+
+@pytest.mark.engine
+@pytest.mark.parametrize("size", [(1100, 700), (1360, 860), (1440, 900)])
+def test_live_page_widgets_do_not_overlap(qtbot, make_window, stockfish_path, size):
+    ctrl, win = make_window(stockfish_path)
+    win.resize(*size)
+    for s in ("e2e4", "e7e5", "f2f4"):
+        ctrl.user_move(uci(s))
+    live = win.live
+    live.rec_status.setText("Позиция распознана")
+    live.rec_stats.setText("доска 608×608 · фигуры cburnett · уверенность 100% · 3 мс/кадр · 8.0 к/с · белые снизу")
+    qtbot.waitUntil(lambda: sum(c.isVisible() for c in live.line_cards) == 3, timeout=15000)
+    qtbot.wait(50)
+    shown = [live.preview, live.rec_status, live.rec_stats, *live.line_cards[:3], live.opening_label, live.moves_view, live.btn_copy, live.btn_new]
+    tops = [w.mapTo(live.side.widget(), w.rect().topLeft()).y() for w in shown]
+    for above, below, y0, y1 in zip(shown, shown[1:], tops, tops[1:]):
+        assert y0 + above.height() <= y1, (above, below)

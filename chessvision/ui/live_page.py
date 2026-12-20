@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QPushButton,
+    QScrollArea,
     QTextBrowser,
     QVBoxLayout,
     QWidget,
@@ -116,7 +117,7 @@ class LivePage(QWidget):
         self.rec_stats.setObjectName("Dim")
         self.rec_stats.setWordWrap(True)
         self.preview = Preview()
-        self.preview.setMinimumSize(180, 150)
+        self.preview.setMinimumSize(180, 100)
         self.preview.setMaximumHeight(210)
         rec_lay.addWidget(self.preview)
         rec_lay.addWidget(self.rec_status)
@@ -142,7 +143,7 @@ class LivePage(QWidget):
 
         moves_card, moves_lay = card("ПАРТИЯ (PGN)")
         self.moves_view = QTextBrowser()
-        self.moves_view.setMinimumHeight(110)
+        self.moves_view.setMinimumHeight(70)
         mv_btns = QGridLayout()
         mv_btns.setSpacing(6)
         self.btn_copy = QPushButton("Копировать PGN")
@@ -160,6 +161,7 @@ class LivePage(QWidget):
         moves_lay.addLayout(mv_btns)
 
         right = QVBoxLayout()
+        right.setContentsMargins(0, 0, 0, 0)
         right.addWidget(rec_card)
         right.addWidget(lines_card, 1)
         right.addWidget(moves_card, 1)
@@ -168,9 +170,15 @@ class LivePage(QWidget):
         grid.addLayout(center, 0, 0)
         rw = QWidget()
         rw.setLayout(right)
-        rw.setMinimumWidth(380)
-        rw.setMaximumWidth(520)
-        grid.addWidget(rw, 0, 1)
+        # в невысоком окне карточки не помещаются: прокрутка вместо наезжающих друг на друга надписей
+        self.side = QScrollArea()
+        self.side.setWidgetResizable(True)
+        self.side.setFrameShape(QFrame.Shape.NoFrame)
+        self.side.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.side.setWidget(rw)
+        self.side.setMinimumWidth(380)
+        self.side.setMaximumWidth(520)
+        grid.addWidget(self.side, 0, 1)
         grid.setColumnStretch(0, 3)
         grid.setColumnStretch(1, 2)
 
