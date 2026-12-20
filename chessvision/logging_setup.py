@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import logging.handlers
+import sys
 
 from .config import app_data_dir
 
@@ -14,9 +15,10 @@ def setup_logging(level: int = logging.INFO) -> None:
         return
     root.setLevel(level)
     fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(threadName)s %(name)s: %(message)s")
-    console = logging.StreamHandler()
-    console.setFormatter(fmt)
-    root.addHandler(console)
+    if sys.stderr is not None:  # у установленной версии нет консоли
+        console = logging.StreamHandler()
+        console.setFormatter(fmt)
+        root.addHandler(console)
     try:
         log_dir = app_data_dir() / "logs"
         log_dir.mkdir(exist_ok=True)

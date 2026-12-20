@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 _ASSETS = (Path(__file__).resolve().parent / "assets").as_posix()
+ICON = Path(__file__).resolve().parent / "assets" / "icon.png"
 
 BG = "#16181c"
 SURFACE = "#1e2127"
