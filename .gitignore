@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+
+# Тесты и инструменты
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Данные приложения (обычно лежат в %APPDATA%\ChessVisionAI): настройки с API-ключом, партии, снимки
+settings.json
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+logs/
+*.log
+/debug/
+/piece_sets/
+piece_templates.npz
+
+# Секреты
+.env
+.env.*
+!.env.example
+
+# Крупные файлы, которые ставятся отдельно
+/models/
+*.onnx
+stockfish*.exe
+
+# Редакторы и ОС
+.idea/
+.vscode/
+.claude/settings.local.json
+Thumbs.db
+desktop.ini
+.DS_Store

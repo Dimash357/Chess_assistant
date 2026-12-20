@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chessvision-ai"
+version = "1.0.0"
+description = "ChessVision AI — локальный шахматный помощник: распознавание доски с экрана, анализ Stockfish, AI-разбор партий"
+requires-python = ">=3.12"
+readme = "README.md"
+dependencies = [
+    "PySide6>=6.7",
+    "opencv-python-headless>=4.9",
+    "mss>=9.0",
+    "chess>=1.10",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+onnx = ["onnxruntime>=1.17"]
+dev = ["pytest>=8", "pytest-qt>=4.4"]
+
+[project.scripts]
+chessvision = "chessvision.app:main"
+
+[tool.setuptools.packages.find]
+include = ["chessvision*"]
+
+[tool.setuptools.package-data]
+"chessvision.ui" = ["assets/*.svg"]
+"chessvision.vision" = ["data/*.npz"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "engine: тесты, требующие установленного Stockfish",
+]
