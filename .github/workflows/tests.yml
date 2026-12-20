@@ -1,0 +1,42 @@
+name: Тесты
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Windows, Python 3.12, Stockfish
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
+      CHESSVISION_REQUIRE_ENGINE: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Зависимости
+        run: python -m pip install -r requirements.txt
+      - name: Кеш Stockfish
+        uses: actions/cache@v6
+        with:
+          path: engines
+          key: stockfish-${{ hashFiles('tools/get_stockfish.ps1') }}
+      - name: Stockfish
+        run: ./tools/get_stockfish.ps1
+      - name: Тесты
+        run: python -m pytest -ra --durations=10
