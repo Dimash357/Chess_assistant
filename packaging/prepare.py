@@ -8,14 +8,12 @@ from __future__ import annotations
 
 import shutil
 import sys
-from importlib.metadata import distributions
+from importlib.metadata import distribution, packages_distributions
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 DIST = ROOT / "dist" / "ChessVisionAI"
-BUILD_ONLY = {"pip", "setuptools", "pyinstaller", "pyinstaller-hooks-contrib", "altgraph", "pefile", "pywin32-ctypes",
-              "pytest", "pytest-qt", "pluggy", "iniconfig", "pygments", "onnxruntime", "flatbuffers", "protobuf"}
 
 
 def version() -> None:
@@ -43,31 +41,59 @@ def version() -> None:
     (ROOT / "build" / "version.ini").write_text(f"[app]\nversion={__version__}\n", encoding="ascii")
 
 
+def bundled_packages() -> set[str]:
+    """Имена пакетов Python, которые действительно попали в сборку."""
+    from PyInstaller.archive.readers import CArchiveReader
+
+    archive = CArchiveReader(str(DIST / "ChessVisionAI.exe"))
+    pyz = archive.open_embedded_archive(next(n for n in archive.toc if "PYZ" in n))
+    names = {n.split(".")[0] for n in pyz.toc}
+    names |= {p.name for p in (DIST / "_internal").iterdir() if p.is_dir() and p.name.isidentifier()}
+    return names - set(sys.stdlib_module_names) - {"chessvision"}
+
+
 def licenses() -> None:
+    """Кладёт рядом с программой лицензии всего, что в неё вошло. Пакет без лицензии останавливает сборку."""
     out = DIST / "licenses"
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(ROOT / "third_party" / "licenses", out)
     shutil.copy(ROOT / "LICENSE", out / "ChessVision-MIT.txt")
     shutil.copy(ROOT / "third_party" / "README.md", out / "README.md")
     shutil.copy(ROOT / "packaging" / "LICENSE-сборки.txt", DIST / "LICENSE.txt")
-    python = Path(sys.base_prefix) / "LICENSE.txt"
-    if python.exists():
-        shutil.copy(python, out / "Python.txt")
-    missing = []
-    for d in distributions():
-        name = d.metadata["Name"]
-        if name.lower() in BUILD_ONLY:
+    # здесь же лицензии OpenSSL, libffi, bzip2, liblzma и среды выполнения Microsoft из состава Python
+    shutil.copy(Path(sys.base_prefix) / "LICENSE.txt", out / "Python.txt")
+
+    owners = packages_distributions()
+    table, problems = [], []
+    for package in sorted(bundled_packages(), key=str.lower):
+        if package not in owners:
+            if not package.startswith(("_", "pyi")):
+                problems.append(f"{package}: неизвестно, из какого он дистрибутива")
             continue
-        files = [f for f in d.files or [] if any(k in f.name.lower() for k in ("license", "copying", "notice")) and f.suffix != ".py"]
-        for f in files:
-            src = Path(str(d.locate_file(f)))
-            if src.is_file():
-                target = out / "python" / name / f.name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy(src, target)
-        if not files:
-            missing.append(f"{name} {d.version}: {d.metadata.get('License-Expression') or d.metadata.get('License') or 'см. страницу проекта'}")
-    (out / "python" / "без-файла-лицензии.txt").write_text("\n".join(sorted(missing)) + "\n", encoding="utf-8")
+        name = sorted(owners[package])[0]
+        if name.lower().startswith(("pyside6", "shiboken6")):
+            continue  # LGPL-3.0, см. Qt.txt: в самих пакетах лежит только заметка о коммерческой лицензии
+        d = distribution(name)
+        found = 0
+        for f in d.files or []:
+            if any(k in f.name.lower() for k in ("license", "copying", "notice")) and f.suffix.lower() in ("", ".txt", ".md", ".rst", ".apache", ".bsd", ".mit", ".apache2"):
+                src = Path(str(d.locate_file(f)))
+                if src.is_file():
+                    target = out / "python" / name / f.name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(src, target)
+                    found += 1
+        m = d.metadata
+        label = m.get("License-Expression") or next((c.split(" :: ")[-1] for c in m.get_all("Classifier") or [] if c.startswith("License")), "") or (m.get("License") or "?")
+        table.append(f"{name} {d.version} — {label}")
+        if not found:
+            problems.append(f"{name}: нет текста лицензии")
+    for qt in ("PySide6_Essentials", "shiboken6"):
+        table.append(f"{qt} {distribution(qt).version} — LGPL-3.0-only (см. Qt.txt)")
+    (out / "python" / "состав.txt").write_text("\n".join(sorted(set(table), key=str.lower)) + "\n", encoding="utf-8")
+    if problems:
+        raise SystemExit("Лицензии не в порядке:\n  " + "\n  ".join(problems))
+    print("\n".join(sorted(set(table), key=str.lower)))
 
 
 if __name__ == "__main__":

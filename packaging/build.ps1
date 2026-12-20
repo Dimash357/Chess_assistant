@@ -20,7 +20,11 @@ $venv = Join-Path $root "build\venv"
 $python = Join-Path $venv "Scripts\python.exe"
 if (-not (Test-Path $python)) {
     New-Item -ItemType Directory -Force (Join-Path $root "build") | Out-Null
-    Invoke-Step "Чистое окружение" { py -3.12 -m venv $venv }
+    # python из PATH, если это 3.12 (так на GitHub Actions), иначе через запускатель py
+    $found = ""
+    if (Get-Command python -ErrorAction SilentlyContinue) { $found = python -c "import sys; print('%d.%d' % sys.version_info[:2])" }
+    if ($found -eq "3.12") { Invoke-Step "Чистое окружение" { python -m venv $venv } }
+    else { Invoke-Step "Чистое окружение" { py -3.12 -m venv $venv } }
 }
 Invoke-Step "Зависимости" { & $python -m pip install --quiet --disable-pip-version-check -r requirements.txt "anthropic>=0.70" "pyinstaller==6.22.3" }
 Invoke-Step "Stockfish" { & (Join-Path $root "tools\get_stockfish.ps1") }
@@ -55,4 +59,7 @@ if (-not (Test-Path $iscc)) {
 Invoke-Step "Установщик" { & $iscc /Qp packaging\installer.iss }
 $out = Get-ChildItem dist\ChessVisionAI-*-setup.exe | Sort-Object LastWriteTime | Select-Object -Last 1
 Write-Output ("Готово: {0} ({1:N0} МБ)" -f $out.FullName, ($out.Length / 1MB))
-Write-Output ("SHA256: " + (Get-FileHash $out.FullName).Hash.ToLower())
+$sum = (Get-FileHash $out.FullName -Algorithm SHA256).Hash.ToLower()
+# формат sha256sum: «сумма  имя файла»
+[IO.File]::WriteAllText("$($out.FullName).sha256", "$sum  $($out.Name)`n")
+Write-Output "SHA256: $sum"
