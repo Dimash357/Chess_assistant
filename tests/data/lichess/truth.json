@@ -1,0 +1,98 @@
+[
+ {
+  "file": "cburnett_blue_ital_black_page.png",
+  "pieces": "cburnett",
+  "board": "blue",
+  "white_bottom": false,
+  "fen": "r2qr1k1/bpp2pp1/p1npbn1p/4p3/4P3/1BPP1N1P/PP3PP1/R1BQRNK1 w - - 4 12",
+  "last_move": "c8e6"
+ },
+ {
+  "file": "cburnett_brown_ital_white.png",
+  "pieces": "cburnett",
+  "board": "brown",
+  "white_bottom": true,
+  "fen": "r2qr1k1/bpp2pp1/p1npbn1p/4p3/4P3/1BPP1N1P/PP3PP1/R1BQRNK1 w - - 4 12",
+  "last_move": "c8e6"
+ },
+ {
+  "file": "cburnett_brown_start_white.png",
+  "pieces": "cburnett",
+  "board": "brown",
+  "white_bottom": true,
+  "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+  "last_move": null
+ },
+ {
+  "file": "cburnett_green_sici_black.png",
+  "pieces": "cburnett",
+  "board": "green",
+  "white_bottom": false,
+  "fen": "r1b1k2r/2qnbppp/p2pp3/1p3PP1/3NP3/2N2Q2/PPP4P/2KR1B1R b kq - 0 13",
+  "last_move": "f4f5"
+ },
+ {
+  "file": "cburnett_purple_end_white_page.png",
+  "pieces": "cburnett",
+  "board": "purple",
+  "white_bottom": true,
+  "fen": "r3r1k1/pp2bppp/3pb3/3n4/8/5N2/PPPB1PPP/2KR1B2 w - - 0 18",
+  "last_move": "c8e6"
+ },
+ {
+  "file": "merida_blue_qgd_white.png",
+  "pieces": "merida",
+  "board": "blue",
+  "white_bottom": true,
+  "fen": "rnr3k1/p3qpp1/1p2b2p/2pp4/3P4/Q3PN2/PP3PPP/2R1KB1R w K - 2 14",
+  "last_move": "f8c8"
+ },
+ {
+  "file": "merida_brown_end_black.png",
+  "pieces": "merida",
+  "board": "brown",
+  "white_bottom": false,
+  "fen": "r3r1k1/pp2bppp/3pb3/3n4/8/5N2/PPPB1PPP/2KR1B2 w - - 0 18",
+  "last_move": "c8e6"
+ },
+ {
+  "file": "merida_green_start_black.png",
+  "pieces": "merida",
+  "board": "green",
+  "white_bottom": false,
+  "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+  "last_move": null
+ },
+ {
+  "file": "mpchess_brown_ital_black.png",
+  "pieces": "mpchess",
+  "board": "brown",
+  "white_bottom": false,
+  "fen": "r2qr1k1/bpp2pp1/p1npbn1p/4p3/4P3/1BPP1N1P/PP3PP1/R1BQRNK1 w - - 4 12",
+  "last_move": "c8e6"
+ },
+ {
+  "file": "mpchess_purple_sici_white.png",
+  "pieces": "mpchess",
+  "board": "purple",
+  "white_bottom": true,
+  "fen": "r1b1k2r/2qnbppp/p2pp3/1p3PP1/3NP3/2N2Q2/PPP4P/2KR1B1R b kq - 0 13",
+  "last_move": "f4f5"
+ },
+ {
+  "file": "rhosgfx_blue_qgd_black.png",
+  "pieces": "rhosgfx",
+  "board": "blue",
+  "white_bottom": false,
+  "fen": "rnr3k1/p3qpp1/1p2b2p/2pp4/3P4/Q3PN2/PP3PPP/2R1KB1R w K - 2 14",
+  "last_move": "f8c8"
+ },
+ {
+  "file": "rhosgfx_green_end_white.png",
+  "pieces": "rhosgfx",
+  "board": "green",
+  "white_bottom": true,
+  "fen": "r3r1k1/pp2bppp/3pb3/3n4/8/5N2/PPPB1PPP/2KR1B2 w - - 0 18",
+  "last_move": "c8e6"
+ }
+]

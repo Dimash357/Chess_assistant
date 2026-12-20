@@ -32,6 +32,7 @@ piece_templates.npz
 
 # Крупные файлы, которые ставятся отдельно
 /models/
+/engines/
 *.onnx
 stockfish*.exe
 
@@ -42,3 +43,9 @@ stockfish*.exe
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Веса сети для незнакомых наборов — часть приложения
+!chessvision/vision/data/pieces.onnx
+
+# Снимки и журналы инструментов браузера
+.playwright-mcp/

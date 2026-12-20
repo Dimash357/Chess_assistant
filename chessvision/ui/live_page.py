@@ -366,7 +366,8 @@ class LivePage(QWidget):
         if res.found and res.location:
             parts.append(f"доска {res.location.w}×{res.location.h}")
         if res.calibrated:
-            parts.append(f"фигуры {'свои' if res.set_name.startswith('custom') else res.set_name}")
+            name = "угаданы нейросетью" if res.auto_set else "свои" if res.set_name.startswith("custom") else res.set_name
+            parts.append(f"фигуры {name}")
             parts.append(f"уверенность {res.confidence * 100:.0f}%")
         parts.append(f"{res.time_ms:.0f} мс/кадр")
         if self._fps:

@@ -1,4 +1,4 @@
-﻿"""Классификация содержимого клеток доски.
+"""Классификация содержимого клеток доски.
 
 ``BoardClassifier`` — основной метод, «анализ через синтез». По самой доске
 оценивается фон каждой клетки (с текстурой и подсветкой), а затем для клетки
@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 
 CLASSES = ["empty", *PIECE_LABELS]
 ERR_CLIP = 70.0  # насыщение ошибки пикселя: значки и стрелки поверх фигуры не решают исход
-# Пороги измерены на реальных досках Chess.com (tests/data/chesscom)
+# Пороги измерены на снимках настоящих досок Chess.com и Lichess
 MIN_QUALITY = 0.38  # ниже — набор фигур незнаком, распознаванию верить нельзя
 MAX_UNEXPLAINED = 0  # сколько явно занятых клеток набор может не объяснить
 KEEP_RATIO = 0.85  # текущий набор не пересматриваем, пока качество не упало заметно
@@ -188,7 +188,7 @@ class BoardClassifier:
         if ps is None:
             return None
         self.sets.append(ps)
-        self._small.clear()
+        self.drop_auto()  # проверенная калибровка важнее догадки сети
         self.current = ps
         if self.custom_dir is not None:
             try:
@@ -196,6 +196,31 @@ class BoardClassifier:
             except OSError as exc:
                 log.warning("Не удалось сохранить набор фигур: %s", exc)
         return ps
+
+    def adopt_guess(self, bc: BoardCells, labels: list[str]) -> bool:
+        """Набор по ответам нейросети: берётся, только если шаблоны подтверждают ту же расстановку."""
+        ps = learn_set(f"auto-{int(time.time() * 1000)}", bc.cells, bc.background, labels, bc.noise)
+        if ps is None:
+            return False
+        ps.custom, ps.auto = False, True
+        before = (self.sets, self.current, self._ref_quality, self._memo)
+        self.sets = [ps]
+        self.current, self._memo = None, None
+        self._small.clear()
+        reading = self.read(bc)
+        agree = reading.known_set and [p.label for p in reading.predictions] == labels
+        if agree:
+            self.sets = [s for s in before[0] if not s.auto] + [ps]
+        else:
+            self.sets, self.current, self._ref_quality, self._memo = before
+        self._small.clear()
+        return agree
+
+    def drop_auto(self) -> None:
+        self.sets = [s for s in self.sets if not s.auto]
+        if self.current is not None and self.current.auto:
+            self.current = None
+        self._small.clear()
 
     def _quality(self, bc: BoardCells, ps: PieceSet, occ: np.ndarray, small: bool) -> float:
         cells, bg = bc.cells[occ], bc.background[occ]

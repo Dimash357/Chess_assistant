@@ -472,7 +472,7 @@ class SettingsPage(QWidget):
 
     def _reset_calibration(self) -> None:
         self.ctrl.reset_calibration()
-        self.saved.setText("Пользовательские наборы фигур удалены, встроенные наборы Chess.com остались")
+        self.saved.setText("Выученные наборы фигур удалены, встроенные остались")
 
     def save(self) -> None:
         s: Settings = self.ctrl.settings

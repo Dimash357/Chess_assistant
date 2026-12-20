@@ -95,7 +95,7 @@ def test_manual_moves_and_settings_page(qtbot, app_window):
 
 
 def test_debug_window_and_fen_dialog_on_real_board(qtbot, app_window):
-    """Реальная партия Chess.com: позиция обновилась, отладка показывает фигуры, данные FEN правятся."""
+    """Снимок настоящей доски: позиция обновилась, отладка показывает фигуры, данные FEN правятся."""
     from pathlib import Path
 
     import cv2
@@ -103,24 +103,24 @@ def test_debug_window_and_fen_dialog_on_real_board(qtbot, app_window):
     from chessvision.ui.fen_dialog import FenDataDialog
 
     ctrl, win = app_window
-    img = cv2.imread(str(Path(__file__).parent / "data" / "chesscom" / "user_game.png"))
+    img = cv2.imread(str(Path(__file__).parent / "data" / "lichess" / "cburnett_green_sici_black.png"))
     win.live.open_debug()
     dbg = win.live.debug_window
     for _ in range(3):
         ctrl._on_recognized(ctrl.recognizer.process(img))
     board = ctrl.tracker.board
-    assert board.board_fen() == "3N4/4b1pn/Bkpp4/7p/4P3/P2Q4/2P2PPP/5RK1" and board.turn == chess.WHITE
+    assert board.board_fen() == "r1b1k2r/2qnbppp/p2pp3/1p3PP1/3NP3/2N2Q2/PPP4P/2KR1B1R" and board.turn == chess.BLACK
     assert "последнего хода" in win.live.sync_label.text()
     assert dbg.table.rowCount() >= len(board.piece_map())
     cells = {dbg.table.item(i, 0).text(): dbg.table.item(i, 1).text() for i in range(dbg.table.rowCount())}
-    assert cells["d8"] == "белый конь" and cells["e7"] == "чёрный слон"
-    assert "wood" in dbg.info.text()
+    assert cells["d4"] == "белый конь" and cells["e7"] == "чёрный слон"
+    assert "cburnett" in dbg.info.text()
     path = dbg.save_snapshot()
     assert path.exists() and path.with_name(path.stem + "_board.png").exists()
 
     dlg = FenDataDialog(board)
-    dlg.turn.setCurrentIndex(1)
+    dlg.turn.setCurrentIndex(0)
     dlg.fullmove.setValue(31)
     assert dlg.result_board is not None
     ctrl.correct_fen_data(dlg.result_board)
-    assert ctrl.tracker.board.turn == chess.BLACK and ctrl.tracker.board.fullmove_number == 31
+    assert ctrl.tracker.board.turn == chess.WHITE and ctrl.tracker.board.fullmove_number == 31

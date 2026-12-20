@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chessvision-ai"
-version = "1.0.0"
+version = "1.1.0"
 description = "ChessVision AI — локальный шахматный помощник: распознавание доски с экрана, анализ Stockfish, AI-разбор партий"
 requires-python = ">=3.12"
 readme = "README.md"
@@ -27,8 +27,9 @@ chessvision = "chessvision.app:main"
 include = ["chessvision*"]
 
 [tool.setuptools.package-data]
-"chessvision.ui" = ["assets/*.svg"]
-"chessvision.vision" = ["data/*.npz"]
+"chessvision.ui" = ["assets/*.svg", "assets/*.png"]
+"chessvision.vision" = ["data/*.npz", "data/*.onnx"]
+"chessvision.training" = ["data/*.gz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

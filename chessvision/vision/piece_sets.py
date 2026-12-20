@@ -5,7 +5,7 @@
 на подсвеченной клетке и на тексурированных полях.
 
 Источники наборов:
-* встроенная библиотека ``data/chesscom_sets.npz`` — наборы фигур Chess.com;
+* встроенная библиотека ``data/open_sets.npz`` — наборы с открытыми лицензиями (third_party/README.md);
 * пользовательские наборы, выученные с экрана по начальной позиции или по FEN.
   Каждый хранится отдельным файлом: калибровка на новой доске не портит прежние.
 """
@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 
 SIZE = 32  # сторона клетки при сопоставлении
 PIECE_LABELS = ["P", "N", "B", "R", "Q", "K", "p", "n", "b", "r", "q", "k"]
-BUILTIN_PATH = Path(__file__).resolve().parent / "data" / "chesscom_sets.npz"
+BUILTIN_PATH = Path(__file__).resolve().parent / "data" / "open_sets.npz"
 MAX_CUSTOM_SETS = 12
 
 
@@ -36,6 +36,7 @@ class PieceSet:
     alpha: np.ndarray  # V×S×S float32, 0..1
     label_idx: np.ndarray  # V int
     custom: bool = False
+    auto: bool = False  # собран по ответам нейросети: живёт до выхода и уступает калибровке
 
     @property
     def complete(self) -> bool:
@@ -46,7 +47,7 @@ class PieceSet:
         h = SIZE // 2
         col = np.stack([cv2.resize(c, (h, h), interpolation=cv2.INTER_AREA) for c in self.color])
         alp = np.stack([cv2.resize(a, (h, h), interpolation=cv2.INTER_AREA) for a in self.alpha])
-        return PieceSet(self.name, col, alp, self.label_idx, self.custom)
+        return PieceSet(self.name, col, alp, self.label_idx, self.custom, self.auto)
 
 
 def load_builtin(path: Path = BUILTIN_PATH) -> list[PieceSet]:

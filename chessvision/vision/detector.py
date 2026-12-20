@@ -141,7 +141,8 @@ def refine_square(img: np.ndarray, rect: tuple[int, int, int, int]) -> tuple[int
     weights = np.array([0.5, 1, 1, 1, 1, 1, 1, 1, 0.5], dtype=np.float32)
     span = np.arange(-pad + 0.0, pad + 0.01, 0.25, dtype=np.float32)
     best: tuple[float, float, float, float] | None = None
-    for cell in np.arange(side / 8 * 0.985, side / 8 * 1.015, 0.02):
+    # грубый поиск ошибается в размере до 2 %; сдвиг сетки даже на пиксель портит сравнение тонких линий
+    for cell in np.arange(side / 8 * 0.972, side / 8 * 1.028, 0.02):
         total, starts = 0.0, []
         for prof, origin in zip(profiles, (x - x0, y - y0)):
             pos = (origin + span)[:, None] + lines[None, :] * cell - 1.0  # граница i|i+1 имеет координату i+1

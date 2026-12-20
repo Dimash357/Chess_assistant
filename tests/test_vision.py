@@ -60,7 +60,7 @@ def test_checkerboard_score_separates():
     [("green", True, 0), ("brown", False, 0), ("blue", True, 1)],
 )
 def test_full_game_recognition(tmp_path, theme, white_bottom, style):
-    rec = BoardRecognizer(sets_dir=tmp_path / "sets", stable_frames=1)
+    rec = BoardRecognizer(sets_dir=tmp_path / "sets", stable_frames=1, use_net=False)
     start = chess.Board()
     res = rec.process(screen_for(start, theme, white_bottom, style=style))
     assert res.found and res.just_calibrated and res.calibrated
@@ -116,7 +116,7 @@ def test_manual_calibration_with_fen_midgame(tmp_path):
     b = chess.Board()
     for s in ["d4", "d5", "c4", "e6", "Nc3", "Nf6", "Bg5", "Be7", "e3", "O-O", "Nf3", "Nbd7"]:
         b.push_san(s)
-    rec = BoardRecognizer(sets_dir=tmp_path / "sets", stable_frames=1)
+    rec = BoardRecognizer(sets_dir=tmp_path / "sets", stable_frames=1, use_net=False)
     res = rec.process(screen_for(b, "brown", True))
     assert res.found and not res.calibrated
     assert rec.calibrate_with_placement(b.piece_map(), white_bottom=True)
@@ -128,7 +128,7 @@ def test_manual_calibration_with_fen_midgame(tmp_path):
 def test_custom_set_survives_restart(tmp_path):
     """Набор, выученный на начальной позиции, работает после перезапуска и с середины партии."""
     BoardRecognizer(sets_dir=tmp_path / "sets").process(screen_for(chess.Board(), "green", True))
-    rec = BoardRecognizer(sets_dir=tmp_path / "sets", stable_frames=1)
+    rec = BoardRecognizer(sets_dir=tmp_path / "sets", stable_frames=1, use_net=False)
     b = random_game(seed=7, plies=24)[-1]
     res = rec.process(screen_for(b, "brown", True))  # другая тема доски, тот же набор фигур
     assert res.calibrated and not res.just_calibrated
@@ -140,7 +140,7 @@ def test_custom_set_survives_restart(tmp_path):
 def test_calibration_rejects_wrong_fen(tmp_path):
     """FEN, не совпадающий с доской на экране, не должен испортить распознавание."""
     b = random_game(seed=3, plies=30)[-1]
-    rec = BoardRecognizer(sets_dir=tmp_path / "sets", stable_frames=1)
+    rec = BoardRecognizer(sets_dir=tmp_path / "sets", stable_frames=1, use_net=False)
     rec.process(screen_for(b, "green", True))
     assert not rec.calibrate_with_placement(chess.Board().piece_map(), True)
     assert not rec.classifier.custom_sets

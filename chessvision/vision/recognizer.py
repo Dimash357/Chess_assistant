@@ -1,4 +1,4 @@
-﻿"""Конвейер распознавания: кадр → доска → клетки → расстановка (+ ориентация, подсветка).
+"""Конвейер распознавания: кадр → доска → клетки → расстановка (+ ориентация, подсветка).
 
 Выдаёт только расстановку фигур; очередь хода, рокировки и en passant
 восстанавливает :class:`chessvision.core.tracker.GameTracker`.
@@ -20,11 +20,13 @@ from ..core.position import INITIAL_PLACEMENT, Placement, is_plausible
 from .classifier import CLASSES, PARITY, BoardCells, BoardClassifier, OnnxClassifier, Prediction, analyse_cells, split_cells
 from .coordinates import orientation_from_ranks
 from .detector import BoardLocation, detect_board, verify_location
+from .piece_net import NET_PATH, PieceNet
 from .piece_sets import silhouette
 
 log = logging.getLogger(__name__)
 
 START_OCCUPIED_ROWS = {0, 1, 6, 7}
+GUESS_PERIOD = 1.0  # незнакомый набор: нейросеть спрашиваем не чаще раза в секунду
 
 
 @dataclass
@@ -46,6 +48,7 @@ class RecognitionResult:
     low_confidence_squares: list[chess.Square] = field(default_factory=list)
     predictions: dict[chess.Square, Prediction] = field(default_factory=dict)  # для отладочного режима
     set_name: str = ""
+    auto_set: bool = False  # набор определён нейросетью, расстановку стоит проверить
     quality: float = 0.0
     orientation_source: str = ""
 
@@ -93,6 +96,7 @@ class BoardRecognizer:
         onnx_path: Path | None = None,
         stable_frames: int = 2,
         builtin_sets: bool = True,
+        use_net: bool = True,
     ) -> None:
         self.classifier = BoardClassifier(sets_dir, builtin=builtin_sets)
         self.onnx: OnnxClassifier | None = None
@@ -102,6 +106,14 @@ class BoardRecognizer:
                 log.info("Загружена ONNX-модель распознавания: %s", onnx_path)
             except Exception as exc:  # noqa: BLE001 — модель опциональна
                 log.warning("ONNX-модель недоступна: %s", exc)
+        self.net: PieceNet | None = None
+        if use_net and NET_PATH.exists():
+            try:
+                self.net = PieceNet()
+            except (cv2.error, OSError) as exc:
+                log.warning("Нейросеть для незнакомых наборов недоступна: %s", exc)
+        self._last_guess = float("-inf")
+        self._guess_note = ""
         self.location: BoardLocation | None = None
         self.white_bottom = True
         self.orientation_source = ""
@@ -122,6 +134,8 @@ class BoardRecognizer:
 
     def reset_calibration(self) -> None:
         self.classifier.clear_custom()
+        self.classifier.drop_auto()
+        self._last_guess = float("-inf")
         self.stabilizer.reset()
         self._frame_hash = None
 
@@ -161,12 +175,16 @@ class BoardRecognizer:
             res.set_name, res.quality = "onnx", 1.0
         else:
             reading = self.classifier.read(bc)
-            if not reading.known_set and self._looks_like_start(bc):
+            guessed = self.classifier.current is not None and self.classifier.current.auto
+            if (not reading.known_set or guessed) and self._looks_like_start(bc):
                 res.just_calibrated = self._calibrate_on_start(bc, board_img)
                 if res.just_calibrated:
                     reading = self.classifier.read(bc)
+            elif not reading.known_set and not reading.moving and self._guess_set(bc, board_img):
+                reading = self.classifier.read(bc)
             preds, known, moving = reading.predictions, reading.known_set, reading.moving
             res.set_name, res.quality = reading.set_name, reading.quality
+            res.auto_set = known and self.classifier.current is not None and self.classifier.current.auto
         res.calibrated = known
         if not known and not moving and not region_is_board and not retry and time.monotonic() - self._last_detect > 0.5:
             # страница могла чуть сдвинуться: ищем доску заново, прежде чем жаловаться на набор фигур
@@ -205,6 +223,7 @@ class BoardRecognizer:
             res.status = (
                 f"Незнакомый набор фигур (лучшее совпадение — {res.set_name or 'нет'}, {res.quality * 100:.0f}%). "
                 "Откройте начальную позицию или задайте FEN с калибровкой"
+                + (f". Нейросеть: {self._guess_note}" if self._guess_note else "")
             )
             return res
         res.plausible, reason = is_plausible(res.placement)
@@ -213,6 +232,8 @@ class BoardRecognizer:
             res.status = "Позиция распознана" if not res.low_confidence_squares else (
                 "Позиция распознана, сомнительные поля: " + ", ".join(map(chess.square_name, sorted(res.low_confidence_squares)))
             )
+            if res.auto_set:
+                res.status += ". Набор фигур определён нейросетью — сверьте расстановку"
         else:
             doubt = sorted(res.placement, key=lambda q: res.predictions[q].confidence)[:3]
             res.status = f"Неправдоподобная позиция: {reason}. Проверьте поля: " + ", ".join(map(chess.square_name, doubt))
@@ -280,6 +301,26 @@ class BoardRecognizer:
             self.orientation_source = ""
         self.location = loc
         return loc
+
+    # ------------------------------------------------------------------ незнакомый набор
+    def _guess_set(self, bc: BoardCells, board_img: np.ndarray) -> bool:
+        """Пробует определить незнакомый набор нейросетью. False — нужна калибровка."""
+        now = time.monotonic()
+        if self.net is None or now - self._last_guess < GUESS_PERIOD:
+            return False
+        self._last_guess = now
+        guess = self.net.guess(board_img, bc)
+        self._guess_note = guess.reason
+        if guess.labels is None:
+            log.info("Нейросеть не определила набор: %s (голос %.2f, запас %.2f)", guess.reason, guess.vote, guess.margin)
+            return False
+        if not self.classifier.adopt_guess(bc, guess.labels):
+            self._guess_note = "расстановка не подтвердилась сравнением фигур"
+            log.info("Нейросеть: %s", self._guess_note)
+            return False
+        log.info("Набор фигур определён нейросетью (голос %.2f, запас %.2f)", guess.vote, guess.margin)
+        self._guess_note = ""
+        return True
 
     # ------------------------------------------------------------------ начальная позиция
     @staticmethod
